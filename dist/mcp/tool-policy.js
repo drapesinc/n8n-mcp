@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getDisabledTools = getDisabledTools;
+exports.disabledToolEnvVar = disabledToolEnvVar;
 exports.isToolDisabled = isToolDisabled;
 exports.getValidOperations = getValidOperations;
 exports.getDisabledToolOperations = getDisabledToolOperations;
@@ -10,19 +11,52 @@ exports.isOperationDisabled = isOperationDisabled;
 exports.resetToolPolicyCache = resetToolPolicyCache;
 const logger_1 = require("../utils/logger");
 const tools_n8n_manager_1 = require("./tools-n8n-manager");
+const agents_action_map_1 = require("./agents-action-map");
 const MAX_ENV_LENGTH = 10000;
 const MAX_DISABLED_TOOLS = 200;
 const MAX_OPERATION_ENTRIES = 50;
+const IMPLIED_DISABLED_OPERATIONS = new Map([
+    ['n8n_manage_agents', new Map(agents_action_map_1.AGENT_ACTIONS.flatMap((a) => {
+            const replacement = agents_action_map_1.AGENT_ACTION_MAP[a].replacedBy?.action;
+            return replacement ? [[a, [replacement]]] : [];
+        }))],
+]);
+function ownValue(record, key) {
+    return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
 let disabledToolsCache = null;
 let disabledOperationsCache = null;
 function getDisabledTools() {
     const env = process.env.DISABLED_TOOLS || '';
-    if (disabledToolsCache?.env === env)
+    const enterpriseOff = isEnterpriseToolsDisabled();
+    const cacheKey = `${enterpriseOff ? '1' : '0'}|${env}`;
+    if (disabledToolsCache?.env === cacheKey)
         return disabledToolsCache.value;
-    if (!env) {
-        disabledToolsCache = { env, value: new Set() };
-        return disabledToolsCache.value;
+    const value = parseDisabledToolsEnv(env);
+    if (enterpriseOff) {
+        for (const tool of tools_n8n_manager_1.ENTERPRISE_TOOLS)
+            value.add(tool);
+        logger_1.logger.info(`DISABLE_ENTERPRISE_TOOLS: disabled ${tools_n8n_manager_1.ENTERPRISE_TOOLS.join(', ')}`);
     }
+    disabledToolsCache = { env: cacheKey, value };
+    return value;
+}
+function disabledToolEnvVar(toolName) {
+    const listed = parseDisabledToolsEnvQuiet(process.env.DISABLED_TOOLS || '').has(toolName);
+    return !listed && isEnterpriseToolsDisabled() && tools_n8n_manager_1.ENTERPRISE_TOOLS.includes(toolName)
+        ? 'DISABLE_ENTERPRISE_TOOLS'
+        : 'DISABLED_TOOLS';
+}
+function parseDisabledToolsEnvQuiet(env) {
+    return new Set(env.substring(0, MAX_ENV_LENGTH).split(',').map(t => t.trim()).filter(Boolean));
+}
+function isEnterpriseToolsDisabled() {
+    const raw = (process.env.DISABLE_ENTERPRISE_TOOLS || '').trim().toLowerCase();
+    return raw === 'true' || raw === '1' || raw === 'yes';
+}
+function parseDisabledToolsEnv(env) {
+    if (!env)
+        return new Set();
     let raw = env;
     if (raw.length > MAX_ENV_LENGTH) {
         logger_1.logger.warn(`DISABLED_TOOLS environment variable too long (${raw.length} chars), truncating to ${MAX_ENV_LENGTH}`);
@@ -39,14 +73,13 @@ function getDisabledTools() {
     if (tools.length > 0) {
         logger_1.logger.info(`Disabled tools configured: ${tools.join(', ')}`);
     }
-    disabledToolsCache = { env, value: new Set(tools) };
-    return disabledToolsCache.value;
+    return new Set(tools);
 }
 function isToolDisabled(toolName) {
     return getDisabledTools().has(toolName);
 }
 function getValidOperations(toolName) {
-    const paramName = tools_n8n_manager_1.TOOL_OPERATION_PARAM[toolName];
+    const paramName = ownValue(tools_n8n_manager_1.TOOL_OPERATION_PARAM, toolName);
     const valid = new Set();
     if (!paramName)
         return valid;
@@ -54,7 +87,7 @@ function getValidOperations(toolName) {
     const enumValues = tool?.inputSchema?.properties?.[paramName]?.enum ?? [];
     for (const value of enumValues)
         valid.add(String(value).toLowerCase());
-    for (const value of tools_n8n_manager_1.DESTRUCTIVE_TOOL_OPERATIONS[toolName] ?? [])
+    for (const value of ownValue(tools_n8n_manager_1.DESTRUCTIVE_TOOL_OPERATIONS, toolName) ?? [])
         valid.add(value.toLowerCase());
     return valid;
 }
@@ -89,15 +122,19 @@ function getDisabledToolOperations() {
         if (ops.length === 0)
             continue;
         const existing = result.get(toolName) ?? new Set();
-        ops.forEach(op => existing.add(op));
+        const implied = IMPLIED_DISABLED_OPERATIONS.get(toolName);
+        ops.forEach(op => {
+            existing.add(op);
+            implied?.get(op)?.forEach(extra => existing.add(extra));
+        });
         result.set(toolName, existing);
     }
     for (const [toolName, ops] of result) {
-        if (!tools_n8n_manager_1.TOOL_OPERATION_PARAM[toolName]) {
+        const paramName = ownValue(tools_n8n_manager_1.TOOL_OPERATION_PARAM, toolName);
+        if (!paramName) {
             logger_1.logger.warn(`DISABLED_TOOL_OPERATIONS: unknown tool '${toolName}' — no per-operation filtering applied. Eligible tools: ${Object.keys(tools_n8n_manager_1.TOOL_OPERATION_PARAM).join(', ')}`);
             continue;
         }
-        const paramName = tools_n8n_manager_1.TOOL_OPERATION_PARAM[toolName];
         const validOps = getValidOperations(toolName);
         for (const op of ops) {
             if (validOps.size > 0 && !validOps.has(op)) {

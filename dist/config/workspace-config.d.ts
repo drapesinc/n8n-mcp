@@ -4,6 +4,7 @@ export interface WorkspaceConfig {
     token: string;
     urlEnvVar: string;
     tokenEnvVar: string;
+    mcpToken?: string;
 }
 export interface MultiWorkspaceConfig {
     workspaces: Map<string, WorkspaceConfig>;
@@ -17,6 +18,7 @@ export declare function workspaceToInstanceContext(workspace: WorkspaceConfig): 
     n8nApiUrl: string;
     n8nApiKey: string;
     instanceId: string;
+    n8nMcpAccessToken?: string;
 };
 export declare function describeWorkspaceConfig(config: MultiWorkspaceConfig): string;
 export declare function getWorkspaceConfig(): MultiWorkspaceConfig;

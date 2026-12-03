@@ -111,7 +111,10 @@ async function handleManageAgents(args, context) {
         }
         const tool = (0, agents_action_map_1.resolveOfficialTool)(spec, caps.toolNames);
         if (!tool) {
-            return (0, official_mcp_access_1.officialFailure)(new n8n_official_mcp_client_1.OfficialMcpError('OFFICIAL_MCP_TOOL_UNAVAILABLE', `No tool for action "${action}" on this instance (looked for ${spec.tools.join(', ')})`), action);
+            const replacement = spec.replacedBy && (0, agents_action_map_1.resolveOfficialTool)(agents_action_map_1.AGENT_ACTION_MAP[spec.replacedBy.action], caps.toolNames)
+                ? `; this n8n version replaced it with action "${spec.replacedBy.action}": ${spec.replacedBy.difference}`
+                : '';
+            return (0, official_mcp_access_1.officialFailure)(new n8n_official_mcp_client_1.OfficialMcpError('OFFICIAL_MCP_TOOL_UNAVAILABLE', `No tool for action "${action}" on this instance (looked for ${spec.tools.join(', ')})${replacement}`), action);
         }
         if (action === 'reference') {
             return { success: true, action, officialTool: tool, data: await client.reference(tool) };

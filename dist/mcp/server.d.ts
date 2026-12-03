@@ -13,7 +13,6 @@ export declare class N8NDocumentationMCPServer {
     private templateService;
     private initialized;
     private cache;
-    private clientInfo;
     private sessionInstanceContext?;
     private requireRequestContext;
     private previousTool;
@@ -42,11 +41,13 @@ export declare class N8NDocumentationMCPServer {
     private getDisabledTools;
     private getDisabledToolOperations;
     private buildFilteredToolDefinitions;
+    private wrapSdkInitialize;
     private setupHandlers;
     private sanitizeValidationResult;
     private validateToolParams;
     private validateToolParamsBasic;
     private resolveContextFromArgs;
+    private resolveOfficialMcpContextFromArgs;
     private validateExtractedArgs;
     private coerceStringifiedJsonParams;
     private listExecutionsInsteadOfGet;

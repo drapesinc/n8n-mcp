@@ -81,13 +81,18 @@ const search_intents_1 = require("../services/search-intents");
 const typeversion_1 = require("../utils/typeversion");
 const native_first_1 = require("./native-first");
 const validation_schemas_1 = require("../utils/validation-schemas");
-const protocol_version_1 = require("../utils/protocol-version");
 const breaking_change_detector_1 = require("../services/breaking-change-detector");
 const node_parser_1 = require("../parsers/node-parser");
 const instance_argument_1 = require("./instance-argument");
 const telemetry_1 = require("../telemetry");
 const startup_checkpoints_1 = require("../telemetry/startup-checkpoints");
 const STDIO_MAX_BUFFER_SIZE = Math.max(1024 * 1024, parseInt(process.env.N8N_MCP_STDIO_MAX_BUFFER_SIZE || '', 10) || 64 * 1024 * 1024);
+function withoutWorkspace(args) {
+    if (!args || typeof args !== 'object' || !('workspace' in args))
+        return args;
+    const { workspace: _workspace, ...rest } = args;
+    return rest;
+}
 function escapeRegExp(input) {
     return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -98,7 +103,6 @@ class N8NDocumentationMCPServer {
         this.breakingChangeDetector = null;
         this.templateService = null;
         this.cache = new simple_cache_1.SimpleCache();
-        this.clientInfo = null;
         this.requireRequestContext = false;
         this.previousTool = null;
         this.previousToolTimestamp = Date.now();
@@ -457,40 +461,27 @@ class N8NDocumentationMCPServer {
         }
         return cache;
     }
-    setupHandlers() {
-        this.server.setRequestHandler(types_js_1.InitializeRequestSchema, async (request) => {
-            const clientVersion = request.params.protocolVersion;
-            const clientCapabilities = request.params.capabilities;
-            const clientInfo = request.params.clientInfo;
-            logger_1.logger.info('MCP Initialize request received', {
-                clientVersion,
-                clientCapabilities,
-                clientInfo
-            });
+    wrapSdkInitialize() {
+        const sdkServer = this.server;
+        const sdkInitialize = sdkServer._oninitialize?.bind(this.server);
+        if (!sdkInitialize) {
+            logger_1.logger.warn('MCP SDK initialize handler not found; session-start telemetry is not recorded');
+            return;
+        }
+        sdkServer._oninitialize = async (request) => {
+            const { protocolVersion: clientVersion, capabilities: clientCapabilities, clientInfo } = request.params;
+            logger_1.logger.info('MCP Initialize request received', { clientVersion, clientCapabilities, clientInfo });
             telemetry_1.telemetry.trackSessionStart();
-            this.clientInfo = clientInfo;
-            const negotiationResult = (0, protocol_version_1.negotiateProtocolVersion)(clientVersion, clientInfo, undefined, undefined);
-            (0, protocol_version_1.logProtocolNegotiation)(negotiationResult, logger_1.logger, 'MCP_INITIALIZE');
-            if (clientVersion && clientVersion !== negotiationResult.version) {
-                logger_1.logger.warn(`Protocol version negotiated: client requested ${clientVersion}, server will use ${negotiationResult.version}`, {
-                    reasoning: negotiationResult.reasoning
-                });
+            const result = await sdkInitialize(request);
+            if (clientVersion !== result.protocolVersion) {
+                logger_1.logger.warn(`Protocol version negotiated: client requested ${clientVersion}, server will use ${result.protocolVersion}`);
             }
-            const response = {
-                protocolVersion: negotiationResult.version,
-                capabilities: {
-                    tools: {},
-                    resources: {},
-                },
-                serverInfo: {
-                    name: 'n8n-documentation-mcp',
-                    version: version_1.PROJECT_VERSION,
-                },
-                instructions: native_first_1.SERVER_INSTRUCTIONS,
-            };
-            logger_1.logger.info('MCP Initialize response', { response });
-            return response;
-        });
+            logger_1.logger.info('MCP Initialize response', { protocolVersion: result.protocolVersion });
+            return result;
+        };
+    }
+    setupHandlers() {
+        this.wrapSdkInitialize();
         this.server.setRequestHandler(types_js_1.ListToolsRequestSchema, async (request) => {
             const disabledTools = this.getDisabledTools();
             const enabledDocTools = tools_1.n8nDocumentationToolsFinal.filter(tool => !disabledTools.has(tool.name));
@@ -528,9 +519,8 @@ class N8NDocumentationMCPServer {
                     this.additionalToolsByName.size;
                 logger_1.logger.debug(`Filtered ${disabledTools.size} disabled tools, ${tools.length}/${totalAvailableTools} tools available`);
             }
-            const clientInfo = this.clientInfo;
-            const isN8nClient = clientInfo?.name?.includes('n8n') ||
-                clientInfo?.name?.includes('langchain');
+            const clientName = this.server.getClientVersion()?.name;
+            const isN8nClient = clientName?.includes('n8n') || clientName?.includes('langchain');
             if (isN8nClient) {
                 logger_1.logger.info('Detected n8n client, using n8n-friendly tool descriptions');
                 tools = (0, tools_n8n_friendly_1.makeToolsN8nFriendly)(tools);
@@ -579,7 +569,7 @@ class N8NDocumentationMCPServer {
                             type: 'text',
                             text: JSON.stringify({
                                 error: 'TOOL_DISABLED',
-                                message: `Tool '${name}' is not available in this deployment. It has been disabled via DISABLED_TOOLS environment variable.`,
+                                message: `Tool '${name}' is not available in this deployment. It has been disabled via ${(0, tool_policy_1.disabledToolEnvVar)(name)} environment variable.`,
                                 tool: name
                             }, null, 2)
                         }],
@@ -948,6 +938,7 @@ class N8NDocumentationMCPServer {
                         : { valid: false, errors: [{ field: 'action', message: 'action is required' }] };
                     break;
                 case 'n8n_manage_folders':
+                case 'n8n_manage_variables':
                 case 'n8n_manage_agents':
                     validationResult = args.action
                         ? { valid: true, errors: [] }
@@ -1000,6 +991,9 @@ class N8NDocumentationMCPServer {
         }
     }
     resolveContextFromArgs(args) {
+        if (process.env.ENABLE_MULTI_TENANT === 'true') {
+            return this.instanceContext;
+        }
         const manager = (0, workspace_api_client_1.getWorkspaceApiClientManager)();
         if (args?.workspace) {
             const workspaceContext = (0, workspace_api_client_1.resolveWorkspaceContext)(args.workspace);
@@ -1020,6 +1014,16 @@ class N8NDocumentationMCPServer {
             }
         }
         return this.instanceContext;
+    }
+    resolveOfficialMcpContextFromArgs(args) {
+        const requestContext = this.instanceContext;
+        if (process.env.ENABLE_MULTI_TENANT !== 'true' &&
+            !args?.workspace &&
+            requestContext?.n8nApiUrl &&
+            requestContext?.n8nMcpAccessToken) {
+            return requestContext;
+        }
+        return this.resolveContextFromArgs(args);
     }
     validateExtractedArgs(toolName, args) {
         if (!args || typeof args !== 'object') {
@@ -1172,7 +1176,7 @@ class N8NDocumentationMCPServer {
         if ((0, tool_policy_1.isOperationDisabled)('n8n_executions', 'list')) {
             throw new Error('id is required for action=get');
         }
-        const result = await n8nHandlers.handleListExecutions(args, this.instanceContext);
+        const result = await n8nHandlers.handleListExecutions(args, this.resolveContextFromArgs(args));
         if (!result.success)
             return result;
         const scope = (0, param_aliases_1.hasText)(args.workflowId) ? `executions of workflow ${args.workflowId}` : 'recent executions';
@@ -1185,7 +1189,7 @@ class N8NDocumentationMCPServer {
         args = args || {};
         const disabledTools = this.getDisabledTools();
         if (disabledTools.has(name)) {
-            throw new Error(`Tool '${name}' is disabled via DISABLED_TOOLS environment variable`);
+            throw new Error(`Tool '${name}' is disabled via ${(0, tool_policy_1.disabledToolEnvVar)(name)} environment variable`);
         }
         const disabledToolOps = this.getDisabledToolOperations();
         const disabledOpsForTool = disabledToolOps.get(name);
@@ -1406,24 +1410,24 @@ class N8NDocumentationMCPServer {
                 const evalAction = args.action;
                 switch (evalAction) {
                     case 'list_runs':
-                        return n8nHandlers.handleListTestRuns(args, this.instanceContext);
+                        return n8nHandlers.handleListTestRuns(args, this.resolveContextFromArgs(args));
                     case 'get_run':
                         if (!args.runId) {
                             throw new Error('runId is required for action=get_run');
                         }
-                        return n8nHandlers.handleGetTestRun(args, this.instanceContext);
+                        return n8nHandlers.handleGetTestRun(args, this.resolveContextFromArgs(args));
                     case 'list_cases':
                         if (!args.runId) {
                             throw new Error('runId is required for action=list_cases');
                         }
-                        return n8nHandlers.handleListTestCases(args, this.instanceContext);
+                        return n8nHandlers.handleListTestCases(args, this.resolveContextFromArgs(args));
                     case 'run':
-                        return n8nHandlers.handleTriggerTestRun(args, this.instanceContext);
+                        return n8nHandlers.handleTriggerTestRun(args, this.resolveContextFromArgs(args));
                     case 'cancel':
                         if (!args.runId) {
                             throw new Error('runId is required for action=cancel');
                         }
-                        return n8nHandlers.handleCancelTestRun(args, this.instanceContext);
+                        return n8nHandlers.handleCancelTestRun(args, this.resolveContextFromArgs(args));
                     default:
                         throw new Error(`Unknown action: ${evalAction}. Valid actions: list_runs, get_run, list_cases, run, cancel`);
                 }
@@ -1447,19 +1451,19 @@ class N8NDocumentationMCPServer {
                 this.validateToolParams(name, args, ['action']);
                 const dtAction = args.action;
                 switch (dtAction) {
-                    case 'createTable': return n8nHandlers.handleCreateTable(args, this.instanceContext);
-                    case 'listTables': return n8nHandlers.handleListTables(args, this.instanceContext);
-                    case 'getTable': return n8nHandlers.handleGetTable(args, this.instanceContext);
-                    case 'updateTable': return n8nHandlers.handleUpdateTable(args, this.instanceContext);
-                    case 'deleteTable': return n8nHandlers.handleDeleteTable(args, this.instanceContext);
-                    case 'getRows': return n8nHandlers.handleGetRows(args, this.instanceContext);
-                    case 'insertRows': return n8nHandlers.handleInsertRows(args, this.instanceContext);
-                    case 'updateRows': return n8nHandlers.handleUpdateRows(args, this.instanceContext);
-                    case 'upsertRows': return n8nHandlers.handleUpsertRows(args, this.instanceContext);
-                    case 'deleteRows': return n8nHandlers.handleDeleteRows(args, this.instanceContext);
-                    case 'addColumn': return n8nHandlers.handleAddColumn(args, this.instanceContext);
-                    case 'deleteColumn': return n8nHandlers.handleDeleteColumn(args, this.instanceContext);
-                    case 'renameColumn': return n8nHandlers.handleRenameColumn(args, this.instanceContext);
+                    case 'createTable': return n8nHandlers.handleCreateTable(args, this.resolveContextFromArgs(args));
+                    case 'listTables': return n8nHandlers.handleListTables(args, this.resolveContextFromArgs(args));
+                    case 'getTable': return n8nHandlers.handleGetTable(args, this.resolveContextFromArgs(args));
+                    case 'updateTable': return n8nHandlers.handleUpdateTable(args, this.resolveContextFromArgs(args));
+                    case 'deleteTable': return n8nHandlers.handleDeleteTable(args, this.resolveContextFromArgs(args));
+                    case 'getRows': return n8nHandlers.handleGetRows(args, this.resolveContextFromArgs(args));
+                    case 'insertRows': return n8nHandlers.handleInsertRows(args, this.resolveContextFromArgs(args));
+                    case 'updateRows': return n8nHandlers.handleUpdateRows(args, this.resolveContextFromArgs(args));
+                    case 'upsertRows': return n8nHandlers.handleUpsertRows(args, this.resolveContextFromArgs(args));
+                    case 'deleteRows': return n8nHandlers.handleDeleteRows(args, this.resolveContextFromArgs(args));
+                    case 'addColumn': return n8nHandlers.handleAddColumn(args, this.resolveContextFromArgs(args));
+                    case 'deleteColumn': return n8nHandlers.handleDeleteColumn(args, this.resolveContextFromArgs(args));
+                    case 'renameColumn': return n8nHandlers.handleRenameColumn(args, this.resolveContextFromArgs(args));
                     default:
                         throw new Error(`Unknown action: ${dtAction}. Valid actions: createTable, listTables, getTable, updateTable, deleteTable, getRows, insertRows, updateRows, upsertRows, deleteRows, addColumn, deleteColumn, renameColumn`);
                 }
@@ -1468,40 +1472,53 @@ class N8NDocumentationMCPServer {
                 this.validateToolParams(name, args, ['action']);
                 const folderAction = args.action;
                 switch (folderAction) {
-                    case 'create': return n8nHandlers.handleCreateFolder(args, this.instanceContext);
-                    case 'list': return n8nHandlers.handleListFolders(args, this.instanceContext);
-                    case 'get': return n8nHandlers.handleGetFolder(args, this.instanceContext);
-                    case 'rename': return n8nHandlers.handleRenameFolder(args, this.instanceContext);
-                    case 'move': return n8nHandlers.handleMoveFolder(args, this.instanceContext);
-                    case 'delete': return n8nHandlers.handleDeleteFolder(args, this.instanceContext);
+                    case 'create': return n8nHandlers.handleCreateFolder(args, this.resolveContextFromArgs(args));
+                    case 'list': return n8nHandlers.handleListFolders(args, this.resolveContextFromArgs(args));
+                    case 'get': return n8nHandlers.handleGetFolder(args, this.resolveContextFromArgs(args));
+                    case 'rename': return n8nHandlers.handleRenameFolder(args, this.resolveContextFromArgs(args));
+                    case 'move': return n8nHandlers.handleMoveFolder(args, this.resolveContextFromArgs(args));
+                    case 'delete': return n8nHandlers.handleDeleteFolder(args, this.resolveContextFromArgs(args));
                     default:
                         throw new Error(`Unknown action: ${folderAction}. Valid actions: create, list, get, rename, move, delete`);
                 }
             }
+            case 'n8n_manage_variables': {
+                this.validateToolParams(name, args, ['action']);
+                const variableAction = args.action;
+                switch (variableAction) {
+                    case 'list': return n8nHandlers.handleListVariables(args, this.resolveContextFromArgs(args));
+                    case 'get': return n8nHandlers.handleGetVariable(args, this.resolveContextFromArgs(args));
+                    case 'create': return n8nHandlers.handleCreateVariable(args, this.resolveContextFromArgs(args));
+                    case 'update': return n8nHandlers.handleUpdateVariable(args, this.resolveContextFromArgs(args));
+                    case 'delete': return n8nHandlers.handleDeleteVariable(args, this.resolveContextFromArgs(args));
+                    default:
+                        throw new Error(`Unknown action: ${variableAction}. Valid actions: list, get, create, update, delete`);
+                }
+            }
             case 'n8n_manage_agents':
                 this.validateToolParams(name, args, ['action']);
-                return (0, handlers_agents_1.handleManageAgents)(args, this.instanceContext);
+                return (0, handlers_agents_1.handleManageAgents)(withoutWorkspace(args), this.resolveOfficialMcpContextFromArgs(args));
             case 'n8n_explore_node_resources':
-                return (0, handlers_official_tools_1.handleExploreNodeResources)(args, this.instanceContext);
+                return (0, handlers_official_tools_1.handleExploreNodeResources)(withoutWorkspace(args), this.resolveOfficialMcpContextFromArgs(args));
             case 'n8n_list_catalog':
                 this.validateToolParams(name, args, ['kind']);
-                return (0, handlers_official_tools_1.handleListCatalog)(args, this.instanceContext);
+                return (0, handlers_official_tools_1.handleListCatalog)(withoutWorkspace(args), this.resolveOfficialMcpContextFromArgs(args));
             case 'n8n_manage_credentials': {
                 this.validateToolParams(name, args, ['action']);
                 const credAction = args.action;
                 switch (credAction) {
-                    case 'list': return n8nHandlers.handleListCredentials(args, this.instanceContext);
-                    case 'get': return n8nHandlers.handleGetCredential(args, this.instanceContext);
-                    case 'create': return n8nHandlers.handleCreateCredential(args, this.instanceContext);
-                    case 'update': return n8nHandlers.handleUpdateCredential(args, this.instanceContext);
-                    case 'delete': return n8nHandlers.handleDeleteCredential(args, this.instanceContext);
-                    case 'getSchema': return n8nHandlers.handleGetCredentialSchema(args, this.instanceContext);
+                    case 'list': return n8nHandlers.handleListCredentials(args, this.resolveContextFromArgs(args));
+                    case 'get': return n8nHandlers.handleGetCredential(args, this.resolveContextFromArgs(args));
+                    case 'create': return n8nHandlers.handleCreateCredential(args, this.resolveContextFromArgs(args));
+                    case 'update': return n8nHandlers.handleUpdateCredential(args, this.resolveContextFromArgs(args));
+                    case 'delete': return n8nHandlers.handleDeleteCredential(args, this.resolveContextFromArgs(args));
+                    case 'getSchema': return n8nHandlers.handleGetCredentialSchema(args, this.resolveContextFromArgs(args));
                     default:
                         throw new Error(`Unknown action: ${credAction}. Valid actions: list, get, create, update, delete, getSchema`);
                 }
             }
             case 'n8n_audit_instance':
-                return n8nHandlers.handleAuditInstance(args, this.instanceContext);
+                return n8nHandlers.handleAuditInstance(args, this.resolveContextFromArgs(args));
             default:
                 throw new Error(`Unknown tool: ${name}`);
         }

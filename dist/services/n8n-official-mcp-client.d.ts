@@ -8,7 +8,7 @@ export declare class OfficialMcpError extends Error {
     constructor(code: OfficialMcpErrorCode, message: string, status?: number | undefined, retryable?: boolean);
     get hint(): string;
 }
-export declare const AGENT_TOOL_NAMES: readonly ["search_agents", "get_agent", "create_agent", "mutate_agent", "validate_agent", "call_agent", "publish_agent", "unpublish_agent", "revert_agent", "list_agent_versions", "delete_agent", "discover_agent_assets", "verify_agent_mcp_server", "update_agent_integration", "get_agent_builder_reference"];
+export declare const AGENT_TOOL_NAMES: readonly ["search_agents", "get_agent", "create_agent", "mutate_agent", "validate_agent", "call_agent", "publish_agent", "unpublish_agent", "revert_agent", "list_agent_versions", "delete_agent", "archive_agent", "discover_agent_assets", "verify_agent_mcp_server", "update_agent_integration", "get_agent_builder_reference"];
 export interface OfficialMcpCapabilities {
     reachable: boolean;
     toolCount: number;

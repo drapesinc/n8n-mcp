@@ -90,6 +90,11 @@ exports.handleGetFolder = handleGetFolder;
 exports.handleRenameFolder = handleRenameFolder;
 exports.handleMoveFolder = handleMoveFolder;
 exports.handleDeleteFolder = handleDeleteFolder;
+exports.handleListVariables = handleListVariables;
+exports.handleGetVariable = handleGetVariable;
+exports.handleCreateVariable = handleCreateVariable;
+exports.handleUpdateVariable = handleUpdateVariable;
+exports.handleDeleteVariable = handleDeleteVariable;
 exports.handleAuditInstance = handleAuditInstance;
 const crypto_1 = require("crypto");
 const n8n_api_client_1 = require("../services/n8n-api-client");
@@ -3807,6 +3812,271 @@ async function handleDeleteFolder(args, context) {
     }
     catch (error) {
         return handleFolderError(error);
+    }
+}
+const VARIABLE_GLOBAL_FILTER = 'null';
+const VARIABLE_PAGE_LIMIT = 250;
+const VARIABLE_MAX_PAGES = 40;
+const variableValueSchema = zod_1.z.string().max(1000, 'value cannot be longer than 1000 characters');
+const variableKeySchema = zod_1.z.string().trim().min(1).max(50).regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'key may contain only letters, digits and underscores, and must not start with a digit');
+const optionalVariableProjectId = zod_1.z.preprocess(nullOrEmptyToUndefined, zod_1.z.string().trim().min(1).max(36).optional());
+const listVariablesSchema = zod_1.z.object({
+    projectId: optionalVariableProjectId,
+    state: optionalEmptyAware(zod_1.z.literal('empty')),
+    limit: optionalEmptyAware(zod_1.z.number().int().min(1).max(VARIABLE_PAGE_LIMIT)),
+    cursor: optionalEmptyAware(zod_1.z.string().trim().min(1)),
+});
+const getVariableSchema = zod_1.z.object({
+    id: optionalEmptyAware(zod_1.z.string().trim().min(1)),
+    key: optionalEmptyAware(zod_1.z.string().trim().min(1)),
+    projectId: optionalVariableProjectId,
+}).refine((v) => v.id || v.key, { message: 'id or key is required', path: ['id'] });
+const createVariableSchema = zod_1.z.object({
+    key: variableKeySchema,
+    value: variableValueSchema,
+    projectId: optionalVariableProjectId,
+});
+const updateVariableSchema = zod_1.z.object({
+    id: zod_1.z.string().trim().min(1),
+    key: optionalEmptyAware(variableKeySchema),
+    value: zod_1.z.preprocess((v) => (v === '' ? undefined : v), variableValueSchema.optional()),
+    clearValue: optionalEmptyAware(zod_1.z.boolean()),
+    projectId: zod_1.z.preprocess(emptyToUndefined, zod_1.z.string().trim().min(1).max(36).nullable().optional()),
+}).refine((v) => v.key !== undefined || v.value !== undefined || v.projectId !== undefined || v.clearValue, {
+    message: 'update needs at least one of key, value, clearValue or projectId',
+    path: ['value'],
+}).refine((v) => !(v.clearValue && v.value !== undefined), {
+    message: 'pass either value or clearValue, not both',
+    path: ['clearValue'],
+});
+const deleteVariableSchema = zod_1.z.object({
+    id: zod_1.z.string().trim().min(1),
+});
+function isGlobalAlias(projectId) {
+    return projectId === null || (typeof projectId === 'string' && projectId.toLowerCase() === 'global');
+}
+function toVariableListScope(projectId) {
+    return projectId && isGlobalAlias(projectId) ? VARIABLE_GLOBAL_FILTER : projectId;
+}
+function toProjectSummary(project) {
+    return project ? { id: project.id, name: project.name } : null;
+}
+function toVariableSummary(variable) {
+    return {
+        id: variable.id,
+        key: variable.key,
+        value: variable.value,
+        type: variable.type,
+        project: toProjectSummary(variable.project),
+    };
+}
+async function listAllVariables(client, projectId, stopAt) {
+    const variables = [];
+    let cursor;
+    for (let page = 0; page < VARIABLE_MAX_PAGES; page++) {
+        const result = await client.listVariables({
+            limit: VARIABLE_PAGE_LIMIT,
+            ...(cursor ? { cursor } : {}),
+            ...(projectId ? { projectId } : {}),
+        });
+        variables.push(...result.data);
+        if (!result.nextCursor || (stopAt && result.data.some(stopAt)))
+            return { variables, truncated: false };
+        cursor = result.nextCursor;
+    }
+    return { variables, truncated: true };
+}
+const VARIABLE_LICENSE_HINT = 'Variables need an n8n license that includes the Variables feature (feat:variables; it is not part of the free Community edition) and an API key with variable:* scopes.';
+function handleVariableError(error) {
+    const response = handleCrudError(error);
+    if (error instanceof zod_1.z.ZodError) {
+        const issues = error.errors.map((issue) => (issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message));
+        response.error = `Invalid input - ${issues.join('; ')}`;
+        return response;
+    }
+    if (error instanceof n8n_errors_1.N8nApiError) {
+        const base = (response.error ?? '').trimEnd();
+        const append = (hint) => {
+            response.error = `${base}${/[.!?]$/.test(base) ? '' : '.'} ${hint}`;
+        };
+        if (error.statusCode === 403) {
+            append(VARIABLE_LICENSE_HINT);
+        }
+        else if (error.statusCode === 404) {
+            append('Check the variable id (find it with action=list); on n8n versions without the variables API the route itself is missing.');
+        }
+        else if (/already exists/i.test(base)) {
+            append('Keys are unique per scope (global, or per project): update the existing variable instead.');
+        }
+    }
+    return response;
+}
+async function handleListVariables(args, context) {
+    try {
+        const client = ensureApiConfigured(context);
+        const input = listVariablesSchema.parse(args || {});
+        const projectId = toVariableListScope(input.projectId);
+        const result = await client.listVariables({
+            ...(input.limit !== undefined ? { limit: input.limit } : {}),
+            ...(input.cursor ? { cursor: input.cursor } : {}),
+            ...(projectId ? { projectId } : {}),
+            ...(input.state ? { state: input.state } : {}),
+        });
+        return {
+            success: true,
+            data: {
+                variables: result.data.map(toVariableSummary),
+                returned: result.data.length,
+                ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
+            },
+        };
+    }
+    catch (error) {
+        return handleVariableError(error);
+    }
+}
+async function handleGetVariable(args, context) {
+    try {
+        const client = ensureApiConfigured(context);
+        const input = getVariableSchema.parse(args || {});
+        const isMatch = (v) => (input.id === undefined || v.id === input.id) && (input.key === undefined || v.key === input.key);
+        const unique = input.id !== undefined || input.projectId !== undefined;
+        const { variables, truncated } = await listAllVariables(client, toVariableListScope(input.projectId), unique ? isMatch : undefined);
+        const matches = variables.filter(isMatch);
+        const label = [input.id ? `id ${input.id}` : '', input.key ? `key "${input.key}"` : ''].filter(Boolean).join(' and ');
+        if (matches.length === 0) {
+            return {
+                success: false,
+                error: `No variable with ${label} is visible to this API key${input.projectId ? ' in that scope' : ''}.${truncated ? ` Only the first ${VARIABLE_PAGE_LIMIT * VARIABLE_MAX_PAGES} variables were searched.` : ''}`,
+                code: 'NOT_FOUND',
+            };
+        }
+        if (matches.length > 1) {
+            return {
+                success: false,
+                error: `${matches.length} variables share ${label}. Pass projectId ('global' for the global one) or the id.`,
+                details: { matches: matches.map(toVariableSummary) },
+            };
+        }
+        if (truncated && !unique) {
+            return {
+                success: false,
+                error: `Only the first ${VARIABLE_PAGE_LIMIT * VARIABLE_MAX_PAGES} variables were searched, so another variable with key "${input.key}" may exist in a different scope. Pass projectId ('global' for the global one) or the id.`,
+                code: 'INCOMPLETE_SEARCH',
+                details: { matches: matches.map(toVariableSummary) },
+            };
+        }
+        return { success: true, data: toVariableSummary(matches[0]) };
+    }
+    catch (error) {
+        return handleVariableError(error);
+    }
+}
+async function handleCreateVariable(args, context) {
+    try {
+        const client = ensureApiConfigured(context);
+        const input = createVariableSchema.parse(args);
+        const projectId = input.projectId && !isGlobalAlias(input.projectId) ? input.projectId : undefined;
+        await client.createVariable({ key: input.key, value: input.value, ...(projectId ? { projectId } : {}) });
+        let created;
+        try {
+            const isCreated = (v) => v.key === input.key;
+            const { variables } = await listAllVariables(client, projectId ?? VARIABLE_GLOBAL_FILTER, isCreated);
+            created = variables.find(isCreated);
+        }
+        catch (lookupError) {
+            logger_1.logger.debug('Variable created but the ID lookup failed', lookupError instanceof Error ? lookupError.message : lookupError);
+        }
+        const scopeLabel = projectId ? `project ${projectId}` : 'the global scope';
+        return {
+            success: true,
+            data: created
+                ? toVariableSummary(created)
+                : { key: input.key, value: input.value, project: projectId ? { id: projectId } : null },
+            message: created
+                ? `Variable "${input.key}" created in ${scopeLabel} with ID: ${created.id}. Reference it in expressions as {{ $vars.${input.key} }}.`
+                : `Variable "${input.key}" created in ${scopeLabel}, but its ID could not be read back - run action=list to find it.`,
+        };
+    }
+    catch (error) {
+        return handleVariableError(error);
+    }
+}
+async function handleUpdateVariable(args, context) {
+    try {
+        const client = ensureApiConfigured(context);
+        const input = updateVariableSchema.parse(args);
+        let key = input.key;
+        let value = input.clearValue ? '' : input.value;
+        let project;
+        if (key === undefined || value === undefined) {
+            const isTarget = (v) => v.id === input.id;
+            const { variables, truncated } = await listAllVariables(client, undefined, isTarget);
+            const current = variables.find(isTarget);
+            if (!current) {
+                return {
+                    success: false,
+                    error: truncated
+                        ? `Variable ${input.id} is not among the first ${VARIABLE_PAGE_LIMIT * VARIABLE_MAX_PAGES} variables. Pass both key and value so the update needs no lookup.`
+                        : `No variable with id ${input.id} is visible to this API key. Find the id with action=list.`,
+                    code: 'NOT_FOUND',
+                };
+            }
+            key = key ?? current.key;
+            value = value ?? current.value;
+            project = toProjectSummary(current.project);
+        }
+        let projectId;
+        let scopeNote = '';
+        if (input.projectId !== undefined) {
+            projectId = isGlobalAlias(input.projectId) ? null : input.projectId;
+            project = projectId ? { id: projectId } : null;
+            scopeNote = projectId ? ` and moved to project ${projectId}` : ' and moved to the global scope';
+        }
+        await client.updateVariable(input.id, {
+            key: key,
+            value: value,
+            ...(projectId !== undefined ? { projectId } : {}),
+        });
+        return {
+            success: true,
+            data: { id: input.id, key, value, ...(project !== undefined ? { project } : {}) },
+            message: `Variable ${input.id} updated${scopeNote}.`,
+        };
+    }
+    catch (error) {
+        return handleVariableError(error);
+    }
+}
+async function handleDeleteVariable(args, context) {
+    try {
+        const client = ensureApiConfigured(context);
+        const input = deleteVariableSchema.parse(args);
+        try {
+            await client.deleteVariable(input.id);
+        }
+        catch (deleteError) {
+            if (deleteError instanceof n8n_errors_1.N8nApiError && deleteError.statusCode === 403) {
+                const isTarget = (v) => v.id === input.id;
+                const lookup = await listAllVariables(client, undefined, isTarget).catch(() => undefined);
+                if (lookup && !lookup.truncated && !lookup.variables.some(isTarget)) {
+                    return {
+                        success: false,
+                        error: `No variable with id ${input.id} is visible to this API key. Find the id with action=list.`,
+                        code: 'NOT_FOUND',
+                    };
+                }
+            }
+            throw deleteError;
+        }
+        return {
+            success: true,
+            data: { id: input.id, deleted: true },
+            message: `Variable ${input.id} deleted. Expressions that read it now resolve to undefined.`,
+        };
+    }
+    catch (error) {
+        return handleVariableError(error);
     }
 }
 const auditInstanceSchema = zod_1.z.object({
