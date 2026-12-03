@@ -1,4 +1,4 @@
-import { Workflow, WorkflowListParams, WorkflowListResponse, Execution, ExecutionListParams, ExecutionListResponse, TestRunSummary, TestRunListParams, TestCaseListParams, TestRunListResponse, TestCaseListResponse, TestRunTriggerResult, TestRunCancelResult, Credential, CredentialListParams, CredentialListResponse, Tag, TagListParams, TagListResponse, HealthCheckResponse, N8nVersionInfo, Variable, WebhookRequest, DataTable, DataTableColumn, DataTableListParams, DataTableRow, DataTableRowListParams, DataTableInsertRowsParams, DataTableUpdateRowsParams, DataTableUpsertRowParams, DataTableDeleteRowsParams, Folder, FolderListParams, FolderListResponse, Project } from '../types/n8n-api';
+import { Workflow, WorkflowListParams, WorkflowListResponse, Execution, ExecutionListParams, ExecutionListResponse, TestRunSummary, TestRunListParams, TestCaseListParams, TestRunListResponse, TestCaseListResponse, TestRunTriggerResult, TestRunCancelResult, Credential, CredentialListParams, CredentialListResponse, Tag, TagListParams, TagListResponse, HealthCheckResponse, N8nVersionInfo, VariableListParams, VariableListResponse, VariableCreateRequest, VariableUpdateRequest, WebhookRequest, DataTable, DataTableColumn, DataTableListParams, DataTableRow, DataTableRowListParams, DataTableInsertRowsParams, DataTableUpdateRowsParams, DataTableUpsertRowParams, DataTableDeleteRowsParams, Folder, FolderListParams, FolderListResponse, Project } from '../types/n8n-api';
 export interface N8nApiClientConfig {
     baseUrl: string;
     apiKey: string;
@@ -89,9 +89,9 @@ export declare class N8nApiClient {
     updateTag(id: string, name: string): Promise<Tag>;
     deleteTag(id: string): Promise<void>;
     updateWorkflowTags(workflowId: string, tagIds: string[]): Promise<Tag[]>;
-    getVariables(): Promise<Variable[]>;
-    createVariable(variable: Partial<Variable>): Promise<Variable>;
-    updateVariable(id: string, variable: Partial<Variable>): Promise<Variable>;
+    listVariables(params?: VariableListParams): Promise<VariableListResponse>;
+    createVariable(variable: VariableCreateRequest): Promise<void>;
+    updateVariable(id: string, variable: VariableUpdateRequest): Promise<void>;
     deleteVariable(id: string): Promise<void>;
     createDataTable(params: {
         name: string;

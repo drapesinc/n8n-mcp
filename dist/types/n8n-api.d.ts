@@ -190,10 +190,35 @@ export interface Project {
     updatedAt?: string;
 }
 export interface Variable {
-    id?: string;
+    id: string;
     key: string;
     value: string;
-    type?: 'string';
+    type?: string;
+    project?: {
+        id: string;
+        name?: string;
+        type?: string;
+    } | null;
+}
+export interface VariableListParams {
+    limit?: number;
+    cursor?: string;
+    projectId?: string;
+    state?: 'empty';
+}
+export interface VariableListResponse {
+    data: Variable[];
+    nextCursor: string | null;
+}
+export interface VariableCreateRequest {
+    key: string;
+    value: string;
+    projectId?: string;
+}
+export interface VariableUpdateRequest {
+    key: string;
+    value: string;
+    projectId?: string | null;
 }
 export interface WorkflowExport {
     id: string;

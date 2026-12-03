@@ -14,6 +14,17 @@ exports.resetWorkspaceConfig = resetWorkspaceConfig;
 const dotenv_1 = __importDefault(require("dotenv"));
 const logger_1 = require("../utils/logger");
 dotenv_1.default.config();
+function sameInstanceUrl(a, b) {
+    const norm = (u) => u.trim().replace(/\/+$/, '').toLowerCase();
+    return norm(a) === norm(b);
+}
+function legacyMcpTokenFor(workspaceUrl) {
+    const token = process.env.N8N_MCP_ACCESS_TOKEN;
+    const legacyUrl = process.env.N8N_API_URL;
+    if (!token || !legacyUrl)
+        return undefined;
+    return sameInstanceUrl(legacyUrl, workspaceUrl) ? token : undefined;
+}
 function loadWorkspaceConfig() {
     const workspaces = new Map();
     const urlPrefix = 'N8N_URL_';
@@ -35,6 +46,8 @@ function loadWorkspaceConfig() {
                 token,
                 urlEnvVar: envVar,
                 tokenEnvVar,
+                mcpToken: process.env[`N8N_MCP_TOKEN_${envVar.substring(urlPrefix.length)}`]
+                    || legacyMcpTokenFor(value),
             });
         }
     }
@@ -48,6 +61,7 @@ function loadWorkspaceConfig() {
                 token: fallbackKey,
                 urlEnvVar: 'N8N_API_URL',
                 tokenEnvVar: 'N8N_API_KEY',
+                mcpToken: process.env.N8N_MCP_ACCESS_TOKEN || undefined,
             });
         }
     }
@@ -78,6 +92,7 @@ function workspaceToInstanceContext(workspace) {
         n8nApiUrl: workspace.url,
         n8nApiKey: workspace.token,
         instanceId: `workspace-${workspace.name}`,
+        ...(workspace.mcpToken ? { n8nMcpAccessToken: workspace.mcpToken } : {}),
     };
 }
 function describeWorkspaceConfig(config) {

@@ -61,7 +61,6 @@ const request_context_1 = require("./utils/request-context");
 const shared_database_1 = require("./database/shared-database");
 const official_mcp_access_1 = require("./mcp/official-mcp-access");
 dotenv_1.default.config();
-const DEFAULT_PROTOCOL_VERSION = protocol_version_1.STANDARD_PROTOCOL_VERSION;
 const MAX_SESSIONS = Math.max(1, parseInt(process.env.N8N_MCP_MAX_SESSIONS || '100', 10));
 const SESSION_CLEANUP_INTERVAL = 5 * 60 * 1000;
 const STREAMABLE_HTTP_KEEP_ALIVE_MS = 15000;
@@ -759,7 +758,7 @@ class SingleSessionHTTPServer {
             const allowedOrigin = process.env.CORS_ORIGIN || '*';
             res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
             res.setHeader('Access-Control-Allow-Methods', 'POST, GET, DELETE, OPTIONS');
-            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, Mcp-Session-Id');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, Mcp-Session-Id, MCP-Protocol-Version');
             res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
             res.setHeader('Access-Control-Max-Age', '86400');
             if (req.method === 'OPTIONS') {
@@ -876,10 +875,8 @@ class SingleSessionHTTPServer {
                 return;
             }
             if (process.env.N8N_MODE === 'true') {
-                const negotiationResult = (0, protocol_version_1.negotiateProtocolVersion)(undefined, undefined, req.get('user-agent'), req.headers);
-                (0, protocol_version_1.logProtocolNegotiation)(negotiationResult, logger_1.logger, 'N8N_MODE_GET');
                 res.json({
-                    protocolVersion: negotiationResult.version,
+                    protocolVersion: protocol_version_1.LATEST_PROTOCOL_VERSION,
                     serverInfo: {
                         name: 'n8n-mcp',
                         version: version_1.PROJECT_VERSION,

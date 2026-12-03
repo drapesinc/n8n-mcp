@@ -1,10 +1,14 @@
-export type AgentAction = 'reference' | 'search' | 'get' | 'create' | 'mutate' | 'validate' | 'call' | 'publish' | 'unpublish' | 'revert' | 'versions' | 'delete' | 'discover_assets' | 'verify_mcp_server' | 'update_integration';
+export type AgentAction = 'reference' | 'search' | 'get' | 'create' | 'mutate' | 'validate' | 'call' | 'publish' | 'unpublish' | 'revert' | 'versions' | 'delete' | 'archive' | 'discover_assets' | 'verify_mcp_server' | 'update_integration';
 export interface AgentActionSpec {
     tools: string[];
     defaultTimeoutMs: number;
     destructive: boolean;
     idempotent: boolean;
     defaultsToPersonalProject?: boolean;
+    replacedBy?: {
+        action: AgentAction;
+        difference: string;
+    };
 }
 export declare const DEFAULT_TIMEOUT_MS = 30000;
 export declare const CALL_TIMEOUT_MS = 180000;

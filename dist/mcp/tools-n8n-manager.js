@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DESTRUCTIVE_TOOL_OPERATIONS = exports.TOOL_OPERATION_DEFAULT = exports.TOOL_OPERATION_PARAM = exports.n8nManagementTools = void 0;
+exports.DESTRUCTIVE_TOOL_OPERATIONS = exports.ENTERPRISE_TOOLS = exports.TOOL_OPERATION_DEFAULT = exports.TOOL_OPERATION_PARAM = exports.n8nManagementTools = void 0;
 exports.getN8nManagementToolsWithWorkspace = getN8nManagementToolsWithWorkspace;
 const workspace_api_client_1 = require("../services/workspace-api-client");
 const agents_action_map_1 = require("./agents-action-map");
@@ -888,6 +888,38 @@ Two sources:
         },
     },
     {
+        name: 'n8n_manage_variables',
+        description: `Manage n8n instance variables - the read-only key/value pairs workflows read in expressions as {{ $vars.KEY }}. Actions: list, get, create, update, delete. Variables need an n8n license that includes them (not the free Community edition) and an API key with variable:* scopes. Keys are unique per scope: global (default) or one project. Values are plain strings of up to 1000 characters, readable by everyone in the variable's scope - keep secrets in credentials, not variables.`,
+        inputSchema: {
+            type: 'object',
+            properties: {
+                action: {
+                    type: 'string',
+                    enum: ['list', 'get', 'create', 'update', 'delete'],
+                    description: 'Operation: list=page through variables, get=one variable by id or key, create=new variable, update=change key, value or scope, delete=remove variable',
+                },
+                id: { type: 'string', description: 'Variable ID (required for update and delete; for get, alternative to key)' },
+                key: { type: 'string', description: 'For create: variable key (required; letters, digits and underscores, not starting with a digit, max 50). For get: look up by key. For update: new key.' },
+                value: { type: 'string', description: 'For create: variable value (required, max 1000 characters). For update: new value; an empty string counts as omitted - use clearValue to empty it.' },
+                clearValue: { type: 'boolean', description: 'For update: set the value to an empty string' },
+                projectId: {
+                    type: ['string', 'null'],
+                    description: "Scope. For create: project to create the variable in (omit or 'global' for a global variable). For update: project to move it to, or null/'global' to make it global; omit to keep the current scope. For list/get: only variables of this project, or 'global' for global variables only.",
+                },
+                state: { type: 'string', enum: ['empty'], description: "For list: 'empty' returns only variables whose value is empty" },
+                limit: { type: 'number', description: 'For list: page size (1-250, default 100)' },
+                cursor: { type: 'string', description: "For list: pagination cursor from the previous response's nextCursor" },
+            },
+            required: ['action'],
+        },
+        annotations: {
+            title: 'Manage Variables',
+            readOnlyHint: false,
+            destructiveHint: true,
+            openWorldHint: true,
+        },
+    },
+    {
         name: 'n8n_manage_credentials',
         description: 'Manage n8n credentials. Actions: list, get, create, update, delete, getSchema. Use getSchema to discover required fields before creating. For list, page beyond 100 results with cursor (from the previous response\'s nextCursor). NOTE: list/get need an n8n deployment whose public API permits credential reads — older n8n versions, restricted API keys, or instance settings can reject them, returning NOT_SUPPORTED (create, delete, getSchema — and update where the API version supports it — still work). SECURITY: credential data values are never logged.',
         inputSchema: {
@@ -953,7 +985,7 @@ Two sources:
     },
     {
         name: 'n8n_manage_agents',
-        description: `Manage n8n Agents (persisted assistants with a model, instructions, tools, skills, tasks, memory and channels) through n8n's instance-level MCP server. Requires N8N_MCP_ACCESS_TOKEN (MCP API key from n8n Settings → Instance-level MCP) and n8n >= 2.34 with the agents module. Actions: reference, search, get, create, mutate, validate, call, publish, unpublish, revert, versions, delete, discover_assets, verify_mcp_server, update_integration. Start with action=reference (config shape and mutate operations), then discover_assets → create → mutate (one resource at a time, always with the latest configHash) → validate. projectId for create, discover_assets and verify_mcp_server defaults to your personal project. publish only when the user explicitly asks. call runs the agent with real credentials and tools and may return approvals[] that need a human decision — never approve on the user's behalf. This is not the AI Agent workflow node; use get_node for that.`,
+        description: `Manage n8n Agents (persisted assistants with a model, instructions, tools, skills, tasks, memory and channels) through n8n's instance-level MCP server. Requires N8N_MCP_ACCESS_TOKEN (MCP API key from n8n Settings → Instance-level MCP) and n8n >= 2.34 with the agents module. Actions: reference, search, get, create, mutate, validate, call, publish, unpublish, revert, versions, delete, archive, discover_assets, verify_mcp_server, update_integration. Start with action=reference (config shape and mutate operations), then discover_assets → create → mutate (one resource at a time, always with the latest configHash) → validate. projectId for create, discover_assets and verify_mcp_server defaults to your personal project. publish only when the user explicitly asks. n8n 2.49+ removes agents with archive (reversible in n8n) instead of delete. call runs the agent with real credentials and tools and may return approvals[] that need a human decision — never approve on the user's behalf. This is not the AI Agent workflow node; use get_node for that.`,
         inputSchema: {
             type: 'object',
             properties: {
@@ -1006,6 +1038,7 @@ exports.TOOL_OPERATION_PARAM = {
     'n8n_test_workflow': 'method',
     'n8n_evaluations': 'action',
     'n8n_manage_folders': 'action',
+    'n8n_manage_variables': 'action',
     'n8n_workflow_versions': 'mode',
     'n8n_manage_agents': 'action',
     'n8n_list_catalog': 'kind',
@@ -1016,11 +1049,13 @@ exports.TOOL_OPERATION_DEFAULT = {
     'n8n_test_workflow': 'auto',
     'n8n_workflow_versions': 'list',
 };
+exports.ENTERPRISE_TOOLS = ['n8n_manage_variables'];
 exports.DESTRUCTIVE_TOOL_OPERATIONS = {
     'n8n_executions': new Set(['delete']),
     'n8n_test_workflow': new Set(['auto', 'trigger', 'pinned', 'direct', 'expose']),
     'n8n_evaluations': new Set(['run', 'cancel']),
     'n8n_manage_folders': new Set(['create', 'rename', 'move', 'delete']),
+    'n8n_manage_variables': new Set(['create', 'update', 'delete']),
     'n8n_workflow_versions': new Set(['delete', 'rollback', 'prune', 'expose']),
     'n8n_manage_agents': new Set(agents_action_map_1.DESTRUCTIVE_AGENT_ACTIONS),
     'n8n_manage_datatable': new Set([

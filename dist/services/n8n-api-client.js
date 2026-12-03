@@ -163,7 +163,7 @@ class N8nApiClient {
             const agents = await this.getPinnedAgents();
             config.httpAgent = agents.httpAgent;
             config.httpsAgent = agents.httpsAgent;
-            const isSensitive = config.url?.includes('/credentials') && config.method !== 'get';
+            const isSensitive = /\/(credentials|variables)/.test(config.url ?? '') && config.method !== 'get';
             logger_1.logger.debug(`n8n API Request: ${config.method?.toUpperCase()} ${config.url}`, {
                 params: config.params,
                 data: isSensitive ? '[REDACTED]' : config.data,
@@ -932,20 +932,19 @@ class N8nApiClient {
             throw (0, n8n_errors_1.handleN8nApiError)(error);
         }
     }
-    async getVariables() {
+    async listVariables(params = {}) {
         try {
-            const response = await this.client.get('/variables');
-            return response.data.data || [];
+            const response = await this.client.get('/variables', { params });
+            const result = this.validateListResponse(response.data, 'variables');
+            return { data: result.data, nextCursor: result.nextCursor ?? null };
         }
         catch (error) {
-            logger_1.logger.warn('Variables API not available, returning empty array');
-            return [];
+            throw (0, n8n_errors_1.handleN8nApiError)(error);
         }
     }
     async createVariable(variable) {
         try {
-            const response = await this.client.post('/variables', variable);
-            return response.data;
+            await this.client.post('/variables', variable);
         }
         catch (error) {
             throw (0, n8n_errors_1.handleN8nApiError)(error);
@@ -953,8 +952,7 @@ class N8nApiClient {
     }
     async updateVariable(id, variable) {
         try {
-            const response = await this.client.patch(`/variables/${(0, validation_schemas_1.encodeApiPathSegment)(id, 'variableId')}`, variable);
-            return response.data;
+            await this.client.put(`/variables/${(0, validation_schemas_1.encodeApiPathSegment)(id, 'variableId')}`, variable);
         }
         catch (error) {
             throw (0, n8n_errors_1.handleN8nApiError)(error);

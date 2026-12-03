@@ -37,6 +37,7 @@ exports.toolsDocumentation = {
     n8n_manage_datatable: workflow_management_1.n8nManageDatatableDoc,
     n8n_manage_credentials: workflow_management_1.n8nManageCredentialsDoc,
     n8n_manage_folders: workflow_management_1.n8nManageFoldersDoc,
+    n8n_manage_variables: workflow_management_1.n8nManageVariablesDoc,
     n8n_manage_agents: workflow_management_1.n8nManageAgentsDoc,
     n8n_list_catalog: workflow_management_1.n8nListCatalogDoc
 };

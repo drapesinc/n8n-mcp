@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.104.2] - 2026-11-27
+
+### Fixed
+
+- **MCP protocol revision negotiation (#1020).** A client offering 2025-06-18 or 2025-11-25 was answered with 2025-03-26, and n8n clients were always answered with 2024-11-05. The server replaced the SDK's initialize handler with its own, which used a hand-maintained revision list. The SDK now negotiates: a client gets the revision it requests when the SDK supports it (2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07), otherwise the latest one.
+  - n8n clients are no longer pinned to 2024-11-05. n8n's MCP Client nodes accept 2025-11-25, and older clients that request an older revision still get it. The n8n-specific tool descriptions are unchanged.
+  - The initialize response now includes the server icons and website URL declared on the server.
+  - The client's info and capabilities are recorded by the SDK again, so `getClientCapabilities()` reflects the client. Elicitation depends on it.
+  - The deprecated fixed HTTP server (`USE_FIXED_HTTP=true`) applies the same rule. The N8N_MODE `GET /mcp` info endpoint reports the latest revision.
+  - Both HTTP servers now list `MCP-Protocol-Version` in `Access-Control-Allow-Headers`. Clients on 2025-06-18 or newer send that header on every request after initialize, so a browser client on another origin failed the CORS preflight.
+  - The `test:protocol-negotiation` script is removed; unit tests cover negotiation.
+
+## [2.104.1] - 2026-11-26
+
+### Changed
+
+- **Dependency updates (Dependabot, folded into one release).**
+  - MCP SDK: @modelcontextprotocol/sdk 1.30.0 → 1.32.2, the latest v1.x release. Server-side changes are type fixes and opt-in options left off; the supported protocol revisions are unchanged. The Dockerfile builder stage and the dependency-check workflow pin the same version.
+  - Runtime: sql.js 1.13 → 1.17 (the database fallback when better-sqlite3 cannot load), plus transitive patch and minor updates from the production group, including hono, jose and follow-redirects.
+  - Docker images: base image node 22.23.4-alpine → 22.23.5-alpine.
+  - Development: axios 1.21.1, fast-check 4.11.0, secretlint and its recommended preset 9.3.4 → 13.1.0, rollup platform binaries 4.68.8.
+  - Test runner: vitest, @vitest/coverage-v8 and @vitest/ui 3.2.6 → 5.1.2, with vite 8.4.0 added as the peer dependency vitest 5 requires. @vitest/runner is removed; vitest 5 bundles it and the package is deprecated. Test changes:
+    - Mocks that code under test calls with `new` now use `function` implementations, since vitest 4 no longer lets arrow functions act as constructors.
+    - Test options moved from the third argument to the second.
+    - The `getN8nApiConfig` overrides in the trigger handler tests are now one-shot, because `vi.clearAllMocks()` no longer resets implementations.
+    - The pool settings in both vitest configs use `maxWorkers`.
+    - `.claude/` worktrees are excluded from test discovery.
+  - ui-apps: vitest and @vitest/coverage-v8 4.1.11 → 5.1.2, @playwright/test 1.65.1, @axe-core/playwright 4.14.0, @vitejs/plugin-react 6.3.0, vite 8.4.0.
+  - CI: actions/setup-node v7.1.0, actions/github-script v9.0.0, ossf/scorecard-action v2.6.0, github/gh-aw-actions/setup v1.3.1.
+- **Updates not taken:**
+  - TypeScript 7: it removes `moduleResolution: node10` and `baseUrl`, which the build uses.
+  - @modelcontextprotocol/ext-apps 2: it requires the v2 MCP SDK packages.
+
+## [2.104.0] - 2026-11-25
+
+### Changed
+
+- **Updated n8n to 2.49.6.** n8n-nodes-base, @n8n/n8n-nodes-langchain and n8n-core → 2.49.6, n8n-workflow → 2.49.4 (from 2.46.x; n8n 2.49.6 is the npm `stable` release, 2.50.1 is `beta`). Rebuilt the node database: 3,815 nodes (842 core: 708 from n8n-nodes-base, 134 from @n8n/n8n-nodes-langchain; 2,973 community, 2,505 verified). `node_versions` has 746 rows (674 before). The community node refresh saved 131 node rows from 62 npm packages and removed 1 row its package no longer declares. 2,951 of 2,973 community nodes have an AI summary; 14 come from packages without a README. The database is 81.9 MiB.
+- **Public API contract checked against 2.49.6.** No request or response changes on the endpoints n8n-mcp calls, and no workflow settings drift. Every operation now documents a 429 response with `Retry-After` and `X-RateLimit-*` headers (rate limits are configurable with the new `/settings/rate-limits`); n8n-mcp already maps 429 to `RATE_LIMIT_ERROR` with the retry delay. New routes not used by n8n-mcp: `/agents` (create, list, get, delete) and two promotion routes.
+
+### Added
+
+- **`n8n_manage_agents` action `archive`.** n8n 2.49 replaced the instance MCP tool `delete_agent` with `archive_agent`: an archived agent is unpublished and hidden, and can be restored in n8n. The `archive` action calls it. `delete` still calls `delete_agent` on older instances; on an instance that has only `archive_agent`, its `OFFICIAL_MCP_TOOL_UNAVAILABLE` error now names the `archive` action. `DISABLED_TOOL_OPERATIONS` treats `archive` as a write operation, and a rule that disables `n8n_manage_agents:delete` now also disables `archive`, so existing policies keep blocking agent removal on n8n 2.49.
+
+### Fixed
+
+- **`DISABLED_TOOL_OPERATIONS` entries named after `Object.prototype` members no longer break policy parsing.** A tool name such as `constructor` passed the tool-name check and then failed with a TypeError, which stopped tool listing and dispatch for every tool. Tool-name lookups now read only the policy tables' own entries, so such an entry is reported as an unknown tool.
+
 ## [2.103.2] - 2026-11-18
 
 ### Fixed

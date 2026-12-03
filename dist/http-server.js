@@ -116,7 +116,7 @@ async function startFixedHTTPServer() {
         const allowedOrigin = process.env.CORS_ORIGIN || '*';
         res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
         res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, MCP-Protocol-Version');
         res.setHeader('Access-Control-Max-Age', '86400');
         if (req.method === 'OPTIONS') {
             res.sendStatus(204);
@@ -323,12 +323,10 @@ async function startFixedHTTPServer() {
                     let response;
                     switch (jsonRpcRequest.method) {
                         case 'initialize':
-                            const negotiationResult = (0, protocol_version_1.negotiateProtocolVersion)(jsonRpcRequest.params?.protocolVersion, jsonRpcRequest.params?.clientInfo, req.get('user-agent'), req.headers);
-                            (0, protocol_version_1.logProtocolNegotiation)(negotiationResult, logger_1.logger, 'HTTP_SERVER_INITIALIZE');
                             response = {
                                 jsonrpc: '2.0',
                                 result: {
-                                    protocolVersion: negotiationResult.version,
+                                    protocolVersion: (0, protocol_version_1.negotiateProtocolVersion)(jsonRpcRequest.params?.protocolVersion),
                                     capabilities: {
                                         tools: {},
                                         resources: {}

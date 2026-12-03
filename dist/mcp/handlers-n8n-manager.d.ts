@@ -60,5 +60,10 @@ export declare function handleGetFolder(args: unknown, context?: InstanceContext
 export declare function handleRenameFolder(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
 export declare function handleMoveFolder(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
 export declare function handleDeleteFolder(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
+export declare function handleListVariables(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
+export declare function handleGetVariable(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
+export declare function handleCreateVariable(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
+export declare function handleUpdateVariable(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
+export declare function handleDeleteVariable(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
 export declare function handleAuditInstance(args: unknown, context?: InstanceContext): Promise<McpToolResponse>;
 //# sourceMappingURL=handlers-n8n-manager.d.ts.map
