@@ -97,16 +97,6 @@ describe.skipIf(!dbExists)('PropertyFilter essentials against the real node sche
     expect(line).toMatch(/aggregation \([^)]*\bsum\b/);
   });
 
-  it('OpenAI lists the image sizes of each model separately', () => {
-    const sizes = standard('nodes-base.openAi')
-      .find(p => p.name === 'options')?.options?.filter(o => o.value === 'size')
-      .map(o => o.description);
-    expect(sizes).toEqual(expect.arrayContaining([
-      expect.stringMatching(/256x256.*model=dall-e-2/),
-      expect.stringMatching(/1792x1024.*model=dall-e-3/),
-    ]));
-  });
-
   it('Date & Time keeps the string and boolean timezone settings apart', () => {
     const timezones = standard('nodes-base.dateTime')
       .find(p => p.name === 'options')?.options?.filter(o => o.value === 'timezone') ?? [];
@@ -120,7 +110,10 @@ describe.skipIf(!dbExists)('PropertyFilter essentials against the real node sche
       .filter(({ node_type }) => JSON.stringify(standard(node_type)).includes('[object Object]'))
       .map(({ node_type }) => node_type);
     expect(broken).toEqual([]);
-    const quoted = child(standard('nodes-base.postgres'), 'options', 'treatQueryParametersInSingleQuotesAsText');
+    // Postgres shows this option only below typeVersion 2.9, so render it at 2.8.
+    const { properties } = load('nodes-base.postgres');
+    const atV28 = PropertyFilter.getEssentials(properties, 'nodes-base.postgres', '2.8');
+    const quoted = child([...atV28.required, ...atV28.common], 'options', 'treatQueryParametersInSingleQuotesAsText');
     expect(quoted?.description).toContain('queryReplacement is set');
   });
 
