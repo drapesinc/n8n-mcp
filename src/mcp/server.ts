@@ -54,6 +54,7 @@ import { PROJECT_VERSION } from '../utils/version';
 import { getNodeTypeAlternatives, getWorkflowNodeType } from '../utils/node-utils';
 import { NodeTypeNormalizer } from '../utils/node-type-normalizer';
 import { isDeprecatedNodeVersion, deprecatedNodeMessage, deprecatedNodeReplacementHint } from '../services/deprecated-nodes';
+import { getRemovedNode, removedNodeMessage } from '../constants/removed-nodes';
 import { matchSearchIntent, normalizeIntentQuery, type SearchIntent } from '../services/search-intents';
 import { parseTypeVersion } from '../utils/typeversion';
 import { SERVER_INSTRUCTIONS } from './native-first';
@@ -229,6 +230,14 @@ interface MCPServerOptions {
   requireRequestContext?: boolean;
 }
 
+
+/** "Node X not found", naming the replacement when n8n 3.0 removed the node. */
+function nodeNotFoundError(nodeType: string): Error {
+  const removed = getRemovedNode(nodeType);
+  return new Error(
+    removed ? `Node ${nodeType} not found. ${removedNodeMessage(nodeType, removed)}` : `Node ${nodeType} not found`
+  );
+}
 export class N8NDocumentationMCPServer {
   private server: Server;
   private db: DatabaseAdapter | null = null;
@@ -2225,7 +2234,7 @@ export class N8NDocumentationMCPServer {
     }
     
     if (!node) {
-      throw new Error(`Node ${nodeType} not found`);
+      throw nodeNotFoundError(nodeType);
     }
     
     // N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE gates community packages being
@@ -3251,7 +3260,7 @@ export class N8NDocumentationMCPServer {
     }
     
     if (!node) {
-      throw new Error(`Node ${nodeType} not found`);
+      throw nodeNotFoundError(nodeType);
     }
     
     // Parse AI documentation summary if present
@@ -3440,7 +3449,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
     }
     
     if (!node) {
-      throw new Error(`Node ${nodeType} not found`);
+      throw nodeNotFoundError(nodeType);
     }
     
     // Get properties (already parsed by repository)
@@ -3667,7 +3676,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
         }
 
         if (!node) {
-          throw new Error(`Node ${nodeType} not found`);
+          throw nodeNotFoundError(nodeType);
         }
 
         const result: NodeMinimalInfo = {
@@ -4113,7 +4122,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
     }
     
     if (!node) {
-      throw new Error(`Node ${nodeType} not found`);
+      throw nodeNotFoundError(nodeType);
     }
     
     // Get properties and search (already parsed by repository)
@@ -4201,7 +4210,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
     }
     
     if (!node) {
-      throw new Error(`Node ${nodeType} not found`);
+      throw nodeNotFoundError(nodeType);
     }
     
     // Get properties
@@ -4279,7 +4288,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
     }
     
     if (!node) {
-      throw new Error(`Node ${nodeType} not found`);
+      throw nodeNotFoundError(nodeType);
     }
     
     // Get properties
@@ -4498,7 +4507,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
     }
     
     if (!node) {
-      throw new Error(`Node ${nodeType} not found`);
+      throw nodeNotFoundError(nodeType);
     }
     
     // Get properties
