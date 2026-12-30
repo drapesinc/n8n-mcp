@@ -954,10 +954,17 @@ async function handleDeleteWorkflow(args, context) {
             };
         }
         if (error instanceof n8n_errors_1.N8nApiError) {
+            const published = error.statusCode === 409 && /published/i.test(error.message);
             return {
                 success: false,
                 error: (0, n8n_errors_1.getUserFriendlyErrorMessage)(error),
-                code: error.code
+                code: error.code,
+                ...(published
+                    ? {
+                        hint: 'The workflow is published. Unpublish it first with n8n_update_partial_workflow ' +
+                            '(operations: [{type: "deactivateWorkflow"}]), then delete it.'
+                    }
+                    : {})
             };
         }
         return {

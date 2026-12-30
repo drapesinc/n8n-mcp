@@ -674,7 +674,10 @@ async function handleUpdatePartialWorkflow(args, repository, context) {
                         error: 'Workflow updated successfully but activation failed',
                         details: {
                             workflowUpdated: true,
-                            activationError: activationError instanceof Error ? activationError.message : 'Unknown error'
+                            activationError: activationError instanceof Error ? activationError.message : 'Unknown error',
+                            ...(activationError instanceof n8n_errors_1.N8nApiError && activationError.details !== undefined
+                                ? { activationErrorDetails: activationError.details }
+                                : {})
                         }
                     };
                 }
