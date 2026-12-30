@@ -50,6 +50,7 @@ const redaction_1 = require("./utils/redaction");
 const auth_1 = require("./utils/auth");
 const fs_1 = require("fs");
 const dotenv_1 = __importDefault(require("dotenv"));
+const http_hardening_1 = require("./utils/http-hardening");
 const url_detector_1 = require("./utils/url-detector");
 const version_1 = require("./utils/version");
 const uuid_1 = require("uuid");
@@ -394,25 +395,10 @@ class SingleSessionHTTPServer {
         if (this.authToken.length < 32) {
             logger_1.logger.warn('AUTH_TOKEN should be at least 32 characters for security');
         }
-        const isDefaultToken = this.authToken === 'REPLACE_THIS_AUTH_TOKEN_32_CHARS_MIN_abcdefgh';
-        const isProduction = process.env.NODE_ENV === 'production';
-        if (isDefaultToken) {
-            if (isProduction) {
-                const message = 'CRITICAL SECURITY ERROR: Cannot start in production with default AUTH_TOKEN. Generate secure token: openssl rand -base64 32';
-                logger_1.logger.error(message);
-                console.error('\n🚨 CRITICAL SECURITY ERROR 🚨');
-                console.error(message);
-                console.error('Set NODE_ENV to development for testing, or update AUTH_TOKEN for production\n');
-                throw new Error(message);
-            }
-            logger_1.logger.warn('⚠️ SECURITY WARNING: Using default AUTH_TOKEN - CHANGE IMMEDIATELY!');
-            logger_1.logger.warn('Generate secure token with: openssl rand -base64 32');
-            if (process.env.MCP_MODE === 'http') {
-                console.warn('\n⚠️  SECURITY WARNING ⚠️');
-                console.warn('Using default AUTH_TOKEN - CHANGE IMMEDIATELY!');
-                console.warn('Generate secure token: openssl rand -base64 32');
-                console.warn('Update via Railway dashboard environment variables\n');
-            }
+        if ((0, http_hardening_1.isPlaceholderAuthToken)(this.authToken)) {
+            logger_1.logger.error(http_hardening_1.PLACEHOLDER_AUTH_TOKEN_MESSAGE);
+            console.error(http_hardening_1.PLACEHOLDER_AUTH_TOKEN_MESSAGE);
+            throw new Error(http_hardening_1.PLACEHOLDER_AUTH_TOKEN_MESSAGE);
         }
     }
     async handleRequest(req, res, instanceContext) {
@@ -754,6 +740,7 @@ class SingleSessionHTTPServer {
             res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
             next();
         });
+        app.use((0, http_hardening_1.createHostOriginGuard)());
         app.use((req, res, next) => {
             const allowedOrigin = process.env.CORS_ORIGIN || '*';
             res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
@@ -1191,15 +1178,13 @@ class SingleSessionHTTPServer {
         const host = process.env.HOST || '0.0.0.0';
         this.expressServer = app.listen(port, host, () => {
             const isProduction = process.env.NODE_ENV === 'production';
-            const isDefaultToken = this.authToken === 'REPLACE_THIS_AUTH_TOKEN_32_CHARS_MIN_abcdefgh';
             logger_1.logger.info(`n8n MCP Single-Session HTTP Server started`, {
                 port,
                 host,
                 environment: process.env.NODE_ENV || 'development',
                 maxSessions: MAX_SESSIONS,
                 sessionTimeout: this.sessionTimeout / 1000 / 60,
-                production: isProduction,
-                defaultToken: isDefaultToken
+                production: isProduction
             });
             const baseUrl = (0, url_detector_1.getStartupBaseUrl)(host, port);
             const endpoints = (0, url_detector_1.formatEndpointUrls)(baseUrl);
@@ -1216,14 +1201,6 @@ class SingleSessionHTTPServer {
                 console.log('🛠️ Running in DEVELOPMENT mode');
             }
             console.log('\nPress Ctrl+C to stop the server');
-            if (isDefaultToken && !isProduction) {
-                setInterval(() => {
-                    logger_1.logger.warn('⚠️ Still using default AUTH_TOKEN - security risk!');
-                    if (process.env.MCP_MODE === 'http') {
-                        console.warn('⚠️ REMINDER: Still using default AUTH_TOKEN - please change it!');
-                    }
-                }, 300000);
-            }
             if (process.env.BASE_URL || process.env.PUBLIC_URL) {
                 console.log(`\nPublic URL configured: ${baseUrl}`);
             }

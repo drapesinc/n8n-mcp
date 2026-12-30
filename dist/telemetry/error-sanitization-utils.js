@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sanitizeErrorMessageCore = sanitizeErrorMessageCore;
 const logger_1 = require("../utils/logger");
+const keyed_secret_redaction_1 = require("./keyed-secret-redaction");
 function sanitizeErrorMessageCore(errorMessage) {
     try {
         const maxLength = 1500;
@@ -10,7 +11,10 @@ function sanitizeErrorMessageCore(errorMessage) {
             : errorMessage;
         const lines = trimmed.split('\n');
         let sanitized = lines.slice(0, 3).join('\n');
-        sanitized = sanitized.replace(/https?:\/\/\S+/gi, '[URL]');
+        sanitized = (0, keyed_secret_redaction_1.redactKeyedSecrets)(sanitized);
+        sanitized = sanitized
+            .replace(/https?:\/\/\S+/gi, '[URL]')
+            .replace(/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s@]*@\S*/gi, '[URL]');
         sanitized = sanitized
             .replace(/AKIA[A-Z0-9]{16}/g, '[AWS_KEY]')
             .replace(/ghp_[a-zA-Z0-9]{36,}/g, '[GITHUB_TOKEN]')

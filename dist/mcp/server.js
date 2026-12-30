@@ -77,6 +77,7 @@ const version_1 = require("../utils/version");
 const node_utils_1 = require("../utils/node-utils");
 const node_type_normalizer_1 = require("../utils/node-type-normalizer");
 const deprecated_nodes_1 = require("../services/deprecated-nodes");
+const removed_nodes_1 = require("../constants/removed-nodes");
 const search_intents_1 = require("../services/search-intents");
 const typeversion_1 = require("../utils/typeversion");
 const native_first_1 = require("./native-first");
@@ -95,6 +96,10 @@ function withoutWorkspace(args) {
 }
 function escapeRegExp(input) {
     return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+function nodeNotFoundError(nodeType) {
+    const removed = (0, removed_nodes_1.getRemovedNode)(nodeType);
+    return new Error(removed ? `Node ${nodeType} not found. ${(0, removed_nodes_1.removedNodeMessage)(nodeType, removed)}` : `Node ${nodeType} not found`);
 }
 class N8NDocumentationMCPServer {
     constructor(instanceContext, earlyLogger, options) {
@@ -1589,7 +1594,7 @@ class N8NDocumentationMCPServer {
             }
         }
         if (!node) {
-            throw new Error(`Node ${nodeType} not found`);
+            throw nodeNotFoundError(nodeType);
         }
         const isCommunityNode = node.isCommunity ?? false;
         const isMarkedAsAITool = node.isAITool ?? false;
@@ -2328,7 +2333,7 @@ class N8NDocumentationMCPServer {
             }
         }
         if (!node) {
-            throw new Error(`Node ${nodeType} not found`);
+            throw nodeNotFoundError(nodeType);
         }
         const aiDocSummary = node.ai_documentation_summary
             ? this.safeJsonParse(node.ai_documentation_summary, null)
@@ -2491,7 +2496,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
             }
         }
         if (!node) {
-            throw new Error(`Node ${nodeType} not found`);
+            throw nodeNotFoundError(nodeType);
         }
         const allProperties = node.properties || [];
         const isCommunityNode = node.isCommunity === true;
@@ -2630,7 +2635,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
                     }
                 }
                 if (!node) {
-                    throw new Error(`Node ${nodeType} not found`);
+                    throw nodeNotFoundError(nodeType);
                 }
                 const result = {
                     nodeType: node.nodeType,
@@ -2945,7 +2950,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
             }
         }
         if (!node) {
-            throw new Error(`Node ${nodeType} not found`);
+            throw nodeNotFoundError(nodeType);
         }
         const allProperties = node.properties || [];
         const matches = property_filter_1.PropertyFilter.searchProperties(allProperties, query, maxResults);
@@ -3009,7 +3014,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
             }
         }
         if (!node) {
-            throw new Error(`Node ${nodeType} not found`);
+            throw nodeNotFoundError(nodeType);
         }
         const properties = node.properties || [];
         const configWithVersion = {
@@ -3059,7 +3064,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
             }
         }
         if (!node) {
-            throw new Error(`Node ${nodeType} not found`);
+            throw nodeNotFoundError(nodeType);
         }
         const properties = node.properties || [];
         const analysis = property_dependencies_1.PropertyDependencies.analyze(properties);
@@ -3236,7 +3241,7 @@ Full documentation is being prepared. For now, use get_node_essentials for confi
             }
         }
         if (!node) {
-            throw new Error(`Node ${nodeType} not found`);
+            throw nodeNotFoundError(nodeType);
         }
         const properties = node.properties || [];
         const configWithVersion = {

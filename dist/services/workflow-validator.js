@@ -21,6 +21,7 @@ const node_groups_1 = require("./node-groups");
 const tool_variant_generator_1 = require("./tool-variant-generator");
 const deprecated_nodes_1 = require("./deprecated-nodes");
 const code_native_alternatives_1 = require("./code-native-alternatives");
+const removed_nodes_1 = require("../constants/removed-nodes");
 const logger = new logger_1.Logger({ prefix: '[WorkflowValidator]' });
 const ADD_ERROR_HANDLING_ADVISORY = 'Consider adding error handling to your workflow';
 exports.VALID_CONNECTION_TYPES = new Set([
@@ -394,6 +395,17 @@ class WorkflowValidator {
         for (const node of workflow.nodes) {
             const storedNodeInfo = this.nodeRepository.getNode(node_type_normalizer_1.NodeTypeNormalizer.normalizeToFullForm(node.type));
             this.checkDeprecatedNode(node, storedNodeInfo, result);
+            const removed = storedNodeInfo ? undefined : (0, removed_nodes_1.getRemovedNode)(node.type);
+            if (removed) {
+                result.errors.push({
+                    type: 'error',
+                    nodeId: node.id,
+                    nodeName: node.name,
+                    message: (0, removed_nodes_1.removedNodeMessage)(node.type, removed),
+                    code: 'NODE_REMOVED',
+                });
+                continue;
+            }
             if (node.disabled || (0, node_classification_1.isNonExecutableNode)(node.type))
                 continue;
             try {

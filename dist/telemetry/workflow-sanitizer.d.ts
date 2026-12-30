@@ -72,6 +72,8 @@ export declare class WorkflowSanitizer {
     private static redactSecret;
     private static redactUrlValue;
     private static classifyKey;
+    static isSecretKeyName(key: string): boolean;
+    static isSecretParamName(name: string): boolean;
     private static keyWords;
     private static classifyParamName;
     private static sanitizeConnections;

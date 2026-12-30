@@ -535,6 +535,29 @@ class WorkflowSanitizer {
         }
         return 'none';
     }
+    static isSecretKeyName(key) {
+        if (key.length > this.MAX_KEY_LENGTH)
+            return true;
+        const words = this.keyWords(key);
+        const last = words[words.length - 1];
+        const joined = words.join('');
+        if (last === undefined || (last === 'id' && !joined.endsWith('sessionid')) || this.COUNT_WORDS.has(last) || this.URL_KEY_WORDS.has(last)) {
+            return false;
+        }
+        return (last === 'auth' ||
+            last === 'pass' ||
+            last === 'sid' ||
+            last === 'sig' ||
+            last === 'signature' ||
+            (last === 'key' && words[0] === 'x') ||
+            this.SECRET_KEYS.has(joined) ||
+            words.some((word) => this.SECRET_KEY_WORDS.has(word)) ||
+            this.SECRET_KEY_COMPOUNDS.some((compound) => joined.includes(compound)) ||
+            /(?:password|passwd|pwd|passphrase|secret|token|sessionid)$/.test(joined));
+    }
+    static isSecretParamName(name) {
+        return this.isSecretKeyName(name) || this.classifyParamName(name) === 'secret';
+    }
     static keyWords(key) {
         return key
             .replace(/(?<![A-Z])([A-Z]{2,})s(?![a-z])/g, '$1S')

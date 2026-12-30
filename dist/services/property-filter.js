@@ -594,11 +594,6 @@ PropertyFilter.ESSENTIAL_PROPERTIES = {
         common: ['operation', 'schema', 'table', 'query', 'columns', 'where', 'returnAll', 'options'],
         categoryPriority: ['basic', 'query', 'options', 'advanced']
     },
-    'nodes-base.openAi': {
-        required: [],
-        common: ['resource', 'operation', 'chatModel', 'model', 'prompt', 'options'],
-        categoryPriority: ['basic', 'model', 'input', 'options', 'advanced']
-    },
     'nodes-base.googleSheets': {
         required: [],
         common: ['operation', 'documentId', 'sheetName', 'columns', 'filtersUI', 'options'],
@@ -618,11 +613,6 @@ PropertyFilter.ESSENTIAL_PROPERTIES = {
         required: [],
         common: ['mode', 'combineBy', 'fieldsToMatchString', 'joinMode', 'outputDataFrom', 'numberInputs', 'options'],
         categoryPriority: ['basic', 'merge', 'advanced']
-    },
-    'nodes-base.function': {
-        required: [],
-        common: ['functionCode'],
-        categoryPriority: ['basic', 'code', 'advanced']
     },
     'nodes-base.splitInBatches': {
         required: [],
